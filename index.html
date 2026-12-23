@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Suryansh Sah's tower</title>
+<meta name="description" content="Suryansh Sah, full-stack developer and video editor. A portfolio you can walk into: one floor for each thing I do.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4a3157">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234a3157'/%3E%3Cpath d='M12 27V14h2v-4h1V5h2v5h1v4h2v13z' fill='%23ffdca8'/%3E%3Cpath d='M4 27a12 12 0 0 1 24 0z' fill='%23e2876d' opacity='.55'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body class="is-outside">
+
+<canvas id="view" aria-hidden="true"></canvas>
+<div id="veil" aria-hidden="true"></div>
+
+<header id="bar">
+  <button id="home" class="word" type="button" aria-label="Suryansh Sah, back outside">Suryansh<span> Sah</span></button>
+  <button id="exit" class="chip" type="button">Go outside</button>
+  <nav aria-label="Building">
+    <button id="openFloors" class="chip" type="button">Floors</button>
+    <button id="openContact" class="chip" type="button">Contact</button>
+    <button id="soundBtn" class="chip" type="button" aria-pressed="true">Sound on</button>
+  </nav>
+</header>
+
+<main id="cover">
+  <h1>Suryansh <br>Sah</h1>
+  <p class="lede" id="lede">Full-stack developer and video editor. This tower is my portfolio, with one floor for each thing I do.</p>
+  <div class="row">
+    <button id="enter" class="btn main" type="button"><span id="enterFill"></span><span id="enterText">Enter the building</span></button>
+    <button id="toPlain" class="btn ghost" type="button">Read it as a page</button>
+  </div>
+</main>
+
+<div id="pins"></div>
+<section id="card" aria-live="polite" hidden></section>
+<section id="chat" aria-label="Reception desk" hidden></section>
+<section id="dock" aria-label="Screen" hidden></section>
+<button id="stepBack" class="btn main" type="button" hidden>Step back</button>
+<p id="hint" hidden></p>
+
+<dialog id="floors" aria-labelledby="floorsTitle"></dialog>
+<dialog id="contact" aria-labelledby="contactTitle"></dialog>
+<dialog id="sheet" aria-labelledby="sheetTitle"></dialog>
+<dialog id="viewer" aria-label="Photo"></dialog>
+
+<article id="plain" hidden></article>
+<noscript><p style="position:relative;z-index:9;padding:24px;color:#fbeedd">This page needs JavaScript. You can reach Suryansh at suryanshshankar20@gmail.com.</p></noscript>
+
+<script src="content.js"></script>
+<script src="vendor/three.min.js" defer></script>
+<script src="js/engine.js" defer></script>
+<script src="js/world.js" defer></script>
+<script src="js/journey.js" defer></script>
+<script src="js/live.js" defer></script>
+<script src="js/sound.js" defer></script>
+<script src="js/screens.js" defer></script>
+<script src="js/main.js" defer></script>
+</body>
+</html>

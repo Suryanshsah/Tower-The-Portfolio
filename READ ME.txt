@@ -1,0 +1,37 @@
+SURYANSH'S TOWER
+
+Open it
+  Double-click index.html. It works without internet.
+
+Add your projects, videos and photos
+  1. Open content.js in VS Code or Notepad. It is the only file you need to edit.
+  2. Put your pictures in the "projects" and "photos" folders, and videos in "videos".
+  3. Fill in one of the empty { } slots. Example for the frontend floor:
+
+     projects: [
+       { title: 'My website',
+         about: 'What it does, in one or two sentences.',
+         tools: ['React', 'CSS'],
+         image: 'projects/my-website.jpg',
+         live: 'https://my-website.vercel.app',
+         code: 'https://github.com/Suryanshsah/my-website' },
+       {}, {}, {}, {}, {}
+     ]
+
+  4. Save the file and refresh the page.
+  Slots you leave as { } stay as tidy empty frames. Names with spaces are fine.
+
+  When you open the page by double-click, your pictures show in the project lists and the photo viewer.
+  Once the site is online they also show on the 3D screens and the studio wall. Browsers only allow that online.
+
+  Good sizes: project pictures about 1200 pixels wide, photos about 2000 pixels wide, videos as MP4.
+
+Put it online
+  Upload this whole folder to a GitHub repo and import it on Vercel. There is nothing to build.
+
+What is in here
+  content.js   your words, links, projects, videos and photos
+  index.html   the page
+  css, js      how it looks and works
+  scenes       the 3D rooms
+  vendor       three.js, the 3D library (MIT licence)

@@ -1,0 +1,3 @@
+* text=auto
+scenes/*.js -text -diff linguist-generated
+vendor/*.js -text -diff linguist-vendored

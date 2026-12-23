@@ -82,7 +82,10 @@ function frame(now) {
   J.update(dt); L.update(dt, U.uTime.value); W.update(E.camera); movePins(); if (J.place === 'dock') fit(); E.render(); S.tick(); if (ready) E.watch(raw); TOWER.frames = (TOWER.frames || 0) + 1;
 }
 /* first the outside, as soon as it can be drawn; then the rooms, while you are already looking at it */
-const outside = E.warm(W.root, E.passes).then(() => new Promise(r => requestAnimationFrame(t => { last = t; frame(t); $('#view').classList.add('on'); setTimeout(() => { const s = $('#still'); if (s) s.remove(); }, 1600); r(); }))); E.warm(E.walls);
+const outside = E.warm(W.root, E.passes).then(() => new Promise(r => {
+  requestAnimationFrame(t => { last = t; frame(t); $('#view').classList.add('on'); setTimeout(() => { const s = $('#still'); if (s) s.remove(); }, 1600); r(); });
+  setTimeout(r, 400); /* in a tab nobody is looking at yet nothing is drawn, but the rooms can be made ready */
+})); E.warm(E.walls);
 E.renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); UI.plain('The 3D view stopped. Reload the page to try it again.'); });
 document.fonts && Promise.all([document.fonts.load('800 40px "Big Shoulders Display"'), document.fonts.load('700 40px "Big Shoulders Display"'), document.fonts.load('600 20px Mukta'), document.fonts.load('400 20px Mukta')]).catch(() => 0).then(() => J.boot(k => { fill.style.transform = `scaleX(${k})`; }, outside)).then(() => { ready = true; enter.classList.remove('loading'); txt.textContent = 'Enter the building'; if (wants) J.enter(); }).catch(e => { console.error(e); UI.plain('Part of the tower did not load, so here is everything as a page.'); });
 }

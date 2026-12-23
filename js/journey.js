@@ -57,13 +57,12 @@ J.fly = fly;
 /** put the camera inside a moving thing (the lift) or back in the world, without a visible jump */
 function frame(o) { const w = cam.frame ? cam.frame.localToWorld(cam.p.clone()) : cam.p.clone(), y = cam.yaw + (cam.frame ? cam.frame.rotation.y : 0); cam.frame = o; cam.p.copy(o ? o.worldToLocal(w) : w); cam.yaw = y - (o ? o.rotation.y : 0); }
 /** wide shots on tall screens need a taller view */
-const tall = () => innerWidth / innerHeight < .9;
+const tall = TOWER.tall;
 const fovFor = f => { const a = innerWidth / innerHeight; if (a >= 1.45) return f; const h = Math.tan(f * PI / 360) * 1.6, k = a < .9 ? .56 : .86; return clamp(Math.atan(h * k / a) * 360 / PI, f * .9, 88); };
 const shot = (p, t, f, extra) => Object.assign({ p: b3(p), t: b3(t), f }, extra);
 J.shot = shot;
 
-/* on phones the whole tower stands above the words, however tall the screen is */
-const tallCover = () => { const H = innerHeight, el = document.getElementById('cover'), end = clamp(el ? el.offsetTop - 10 : H * .62, H * .42, H * .8), s = (end - 84) / 345, f = 40, D = clamp(H / (s * 2 * Math.tan(f * PI / 360)), 520, 1250), y = 345 - (H / 2 - 84) / s; return { p: new V3(0, 40, D), t: new V3(0, y, 0), f }; };
+const tallCover = () => { const c = TOWER.tallShot(); return { p: new V3(0, 40, c.D), t: new V3(0, c.y, 0), f: c.f }; };
 /* ---------- fixed shots ---------- */
 const S = J.shots = {
   cover: () => tall() ? tallCover() : { p: new V3(-46, 26, 590), t: new V3(-112, 158, 0), f: 43 },
@@ -100,14 +99,16 @@ const prepare = J.prepare = key => loading[key] || (loading[key] = (async () => 
 })().catch(e => { delete loading[key]; throw e; }));
 /* photograph a room for its reflections; only once, while nothing else is showing */
 function reflectOnce(st, at) { if (st.done) return; st.done = true; const vis = []; for (const n in TOWER.stages) { const o = TOWER.stages[n].root; vis.push([o, o.visible]); o.visible = n === st.name || (st.name === 'lobby' && n === 'plaza') || (st.name === 'plaza' && n === 'lobby'); } E.syncStage(st); W.update({ position: st.envPos.value }); E.captureEnv(st, undefined, at); vis.forEach(([o, v]) => { o.visible = v; }); }
-J.boot = async function (progress) {
-  const all = ['plaza', 'lobby', 'cabin']; let k = 0; for (const n of all) { await prepare(n); progress(++k / all.length); await new Promise(r => setTimeout(r)); }
+J.boot = async function (progress, outside) {
+  const all = ['plaza', 'lobby', 'cabin']; let k = 0; for (const n of all) { const st = await prepare(n); await outside; await E.send(st); progress(++k / 4); }
   if (!E.phone) { E.addMirror(lobby(), lobby().nodes.floor, 0, .85); E.addMirror(plaza(), plaza().nodes.floor, -.45, .9); }
   show('street'); doors(0); lobbyDoors(0); streetDoors(0); lift.lit[0] = 1; rays();
-  for (const n of all) { TOWER.live[n] && TOWER.live[n](TOWER.stages[n]); } reflectOnce(cabin()); reflectOnce(lobby()); reflectOnce(plaza(), new V3(0, 2.4, 12));
-  placeCabin('lobby'); J.ready = true;
+  const roots = all.map(n => TOWER.stages[n].root); roots.forEach(r => { r.visible = false; }); /* the view from outside keeps moving while the rooms are finished */
+  for (const n of all) { TOWER.live[n] && TOWER.live[n](TOWER.stages[n]); await TOWER.rest(); } await E.warm(...roots);
+  for (const [st, at] of [[cabin()], [lobby()], [plaza(), new V3(0, 2.4, 12)]]) { reflectOnce(st, at); await TOWER.rest(); }
+  roots.forEach(r => { r.visible = true; }); placeCabin('lobby'); progress(1); J.ready = true;
 };
-const nextRooms = async () => { if (E.phone) return; for (const f of F.slice(1, 7)) { await prepare(f.key).catch(() => 0); await new Promise(r => setTimeout(r, 250)); } };
+const nextRooms = async () => { if (E.phone) return; for (const f of F.slice(1, 7)) { await prepare(f.key).then(E.send).catch(() => 0); await new Promise(r => setTimeout(r, 250)); } };
 
 /* ---------- actions ---------- */
 const act = J.act = async (fn, ...a) => { if (J.busy) { J.rate = 2.6; return; } J.busy = true; J.rate = 1; tell('busy', true); try { await fn(...a); } catch (e) { console.error(e); tell('error', e); } J.busy = false; J.rate = 1; cam.free = 1; tell('busy', false); const next = J.next; J.next = null; if (next) next(); };
@@ -144,7 +145,7 @@ J.press = i => act(async () => {
 });
 async function ride(i, quick) {
   const from = J.floor; const f = F[i]; await wait(.25); await moveDoors(0, from === 0); tell('ride', i); arrive('riding'); const fromIdx = lift.num;
-  const ready = i === 0 ? Promise.resolve() : prepare(f.key).then(st => { if (!st.set) { st.set = true; TOWER.live[f.key] && TOWER.live[f.key](st); } return st; });
+  const ready = i === 0 ? Promise.resolve() : prepare(f.key).then(async st => { if (!st.set) { st.set = true; TOWER.live[f.key] && TOWER.live[f.key](st); await E.send(st); await E.warm(st.root); } return st; });
   if (cam.frame !== cabin().root) frame(cabin().root); snd('motor', true, i > fromIdx ? 1 : -1); let loaded = false; ready.then(() => { loaded = true; }, () => { loaded = true; });
   const dist = Math.abs(i - fromIdx), secs = E.calm ? 1.2 : quick ? 2.0 : 1.7 + dist * .55; lift.moving = i > fromIdx ? 1 : -1;
   show('floors', null); await tween(secs * .86, t => { lift.num = mix(fromIdx, mix(fromIdx, i, .92), t); }, ease.soft);

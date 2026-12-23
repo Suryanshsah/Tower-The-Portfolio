@@ -6,12 +6,33 @@
 <meta name="description" content="Suryansh Sah, full-stack developer and video editor. A portfolio you can walk into: one floor for each thing I do.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#4a3157">
+<!-- what people see when the link is shared; the picture needs the full address of the site -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="Suryansh Sah's tower">
+<meta property="og:description" content="Full-stack developer and video editor. A portfolio you can walk into: one floor for each thing I do.">
+<meta property="og:image" content="https://tower-the-portfolio.vercel.app/img/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A skyscraper at sunrise with the name SURYANSH lit up in its windows">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234a3157'/%3E%3Cpath d='M12 27V14h2v-4h1V5h2v5h1v4h2v13z' fill='%23ffdca8'/%3E%3Cpath d='M4 27a12 12 0 0 1 24 0z' fill='%23e2876d' opacity='.55'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/site.css">
+<link rel="preload" href="vendor/three.min.js" as="script" fetchpriority="low">
+<link rel="preload" href="js/engine.js" as="script" fetchpriority="low">
+<link rel="preload" href="js/world.js" as="script" fetchpriority="low">
+<link rel="preload" href="js/journey.js" as="script" fetchpriority="low">
+<link rel="preload" href="js/live.js" as="script" fetchpriority="low">
+<link rel="preload" href="js/sound.js" as="script" fetchpriority="low">
+<link rel="preload" href="js/screens.js" as="script" fetchpriority="low">
+<link rel="preload" href="js/main.js" as="script" fetchpriority="low">
+<link rel="preload" href="scenes/plaza.js" as="script" fetchpriority="low">
+<link rel="preload" href="scenes/lobby.js" as="script" fetchpriority="low">
+<link rel="preload" href="scenes/cabin.js" as="script" fetchpriority="low">
 </head>
 <body class="is-outside">
 
+<picture id="still" aria-hidden="true"><source media="(max-aspect-ratio:9/10)" srcset="img/tower-tall.webp"><img src="img/tower-wide.webp" alt="" fetchpriority="high"></picture>
 <canvas id="view" aria-hidden="true"></canvas>
 <div id="veil" aria-hidden="true"></div>
 
@@ -50,13 +71,6 @@
 <noscript><p style="position:relative;z-index:9;padding:24px;color:#fbeedd">This page needs JavaScript. You can reach Suryansh at suryanshshankar20@gmail.com.</p></noscript>
 
 <script src="content.js"></script>
-<script src="vendor/three.min.js" defer></script>
-<script src="js/engine.js" defer></script>
-<script src="js/world.js" defer></script>
-<script src="js/journey.js" defer></script>
-<script src="js/live.js" defer></script>
-<script src="js/sound.js" defer></script>
-<script src="js/screens.js" defer></script>
-<script src="js/main.js" defer></script>
+<script src="js/start.js"></script>
 </body>
 </html>

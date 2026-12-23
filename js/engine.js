@@ -1,10 +1,8 @@
 /* The engine: loads the baked rooms, draws them, and finishes the picture.
    Rooms were lit in Blender; the browser adds reflections, fine surface detail and glow. */
 'use strict';
-const TOWER = window.TOWER = { packs: {}, stages: {}, uniforms: {}, updates: [] };
 /* Blender coordinates (x right, y away, z up) to three.js */
 const P3 = (x, y, z) => new THREE.Vector3(x, z, -y);
-const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const mix = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const damp = (a, b, k, dt) => mix(a, b, 1 - Math.exp(-k * dt));
@@ -12,7 +10,7 @@ const damp = (a, b, k, dt) => mix(a, b, 1 - Math.exp(-k * dt));
 {
 const E = TOWER.engine = {};
 const canvas = document.getElementById('view');
-E.phone = matchMedia('(pointer:coarse)').matches || Math.min(innerWidth, innerHeight) < 560;
+E.phone = TOWER.phone;
 /** a phone held on its side */
 E.side = () => innerWidth >= 560 && innerHeight <= 500;
 /** where the page of a screen goes: 'tall' = lower part of an upright phone, 'wide' = all of a phone on its side, '' = on the screen in the room */
@@ -24,6 +22,9 @@ renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
 renderer.autoClear = true;
 renderer.setClearColor(0x000000, 1);
+/* This check makes the page wait for every drawing program in turn. Without it they are all prepared at once, in the background (see E.warm). */
+renderer.debug.checkShaderErrors = false;
+const rest = TOWER.rest;
 const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
 const scene = E.scene = new THREE.Scene();
@@ -34,23 +35,31 @@ const U = TOWER.uniforms = {
   uTime: { value: 0 },
   uRes: { value: new THREE.Vector2(1, 1) },
   tDet: { value: null },
-  uDetail: { value: 1 }
+  uDetail: { value: 0 }
 };
 
-/* ---------- procedural surface detail: one tile per material, stored around mid grey ---------- */
-function makeDetail(S) {
-  const L = 8, out = new Uint8Array(S * S * 4 * L), cv = document.createElement('canvas'); cv.width = cv.height = S;
+/* ---------- procedural surface detail: one tile per material, stored around mid grey ----------
+   Nothing outside needs it, so it is made on a second thread while the tower is already showing. This function has to stand on its own for that. */
+async function makeDetail(S, L, pause) {
+  const mix = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const out = new Uint8Array(S * S * 4 * L), cv = self.document ? document.createElement('canvas') : new OffscreenCanvas(S, S); cv.width = cv.height = S;
   const g = cv.getContext('2d', { willReadFrequently: true });
   let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const lat = []; for (let i = 0; i < 65536; i++) lat.push(rnd());
+  const lat = new Float64Array(65536); for (let i = 0; i < 65536; i++) lat[i] = rnd();
   const N = (x, y, px, py) => { // tiling value noise
-    const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
-    const h = (a, b) => lat[(((a % px) + px) % px) * 131 + (((b % py) + py) % py) * 977 & 65535];
-    return mix(mix(h(xi, yi), h(xi + 1, yi), u), mix(h(xi, yi + 1), h(xi + 1, yi + 1), u), v);
+    const xi = x | 0, yi = y | 0, fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+    const a = xi % px * 131, b = (xi + 1) % px * 131, c = yi % py * 977, d = (yi + 1) % py * 977, p = lat[a + c & 65535], q = lat[a + d & 65535];
+    const m = p + (lat[b + c & 65535] - p) * u; return m + (q + (lat[b + d & 65535] - q) * u - m) * v;
   };
-  const put = (k, f) => { let o = k * S * S * 4; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const c = f(x / S, y / S); out[o++] = c[0]; out[o++] = c[1]; out[o++] = c[2]; out[o++] = 255; } };
-  const grey = v => { v = clamp(v, 0, 255); return [v, v, v]; };
-  put(0, () => grey(128));
+  let since = performance.now();
+  const put = async (k, f) => {
+    let o = k * S * S * 4; for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) { const c = f(x / S, y / S); if (c.length) { out[o++] = c[0]; out[o++] = c[1]; out[o++] = c[2]; } else { out[o++] = c; out[o++] = c; out[o++] = c; } out[o++] = 255; }
+      if (pause && performance.now() - since > 10) { await pause(); since = performance.now(); }
+    }
+  };
+  const grey = v => clamp(v, 0, 255);
+  await put(0, () => 128);
   // 1 terrazzo: stone chips in cement
   g.fillStyle = 'rgb(128,127,125)'; g.fillRect(0, 0, S, S);
   const chips = ['172,166,156', '150,118,108', '84,112,108', '108,98,92', '186,182,174', '162,138,104', '120,122,128'];
@@ -63,25 +72,31 @@ function makeDetail(S) {
   out.set(g.getImageData(0, 0, S, S).data, S * S * 4);
   // 2 wood grain running along X
   const grain = (u, v, o) => { const w = N(u * 3, v * 6 + o, 3, 64) * 1.6, r = N(u * 3, v * 120 + w * 3.2 + o * 7, 3, 120 * 8), f = N(u * 14, v * 380 + o, 14, 4096), b = N(u * 2, v * 26 + w * .9 + o, 2, 256); return 128 + (r - .5) * 34 + (f - .5) * 30 + (b - .5) * 26; };
-  put(2, (u, v) => { const q = grain(u, v, 0); return [q + 1, q, q - 3]; });
+  await put(2, (u, v) => { const q = grain(u, v, 0); return [q + 1, q, q - 3]; });
   // 3 plaster
-  put(3, (u, v) => grey(128 + (N(u * 6, v * 6, 6, 6) - .5) * 3.5 + (N(u * 40, v * 40, 40, 40) - .5) * 5 + (N(u * 190, v * 190, 190, 190) - .5) * 9));
+  await put(3, (u, v) => grey(128 + (N(u * 6, v * 6, 6, 6) - .5) * 3.5 + (N(u * 40, v * 40, 40, 40) - .5) * 5 + (N(u * 190, v * 190, 190, 190) - .5) * 9));
   // 4 woven cloth
-  put(4, (u, v) => { const k = 64, a = Math.sin(u * k * 6.283), b = Math.sin(v * k * 6.283), c = ((u * k | 0) + (v * k | 0)) & 1; return grey(128 + (c ? a * a : b * b) * 34 - 18 + (N(u * 128, v * 128, 128, 128) - .5) * 26); });
+  await put(4, (u, v) => { const k = 64, a = Math.sin(u * k * 6.283), b = Math.sin(v * k * 6.283), c = ((u * k | 0) + (v * k | 0)) & 1; return grey(128 + (c ? a * a : b * b) * 34 - 18 + (N(u * 128, v * 128, 128, 128) - .5) * 26); });
   // 5 brushed metal, streaks along X
-  put(5, (u, v) => grey(128 + (N(u * 3, v * 400, 3, 400) - .5) * 26 + (N(u * 9, v * 150, 9, 150) - .5) * 14));
+  await put(5, (u, v) => grey(128 + (N(u * 3, v * 400, 3, 400) - .5) * 26 + (N(u * 9, v * 150, 9, 150) - .5) * 14));
   // 6 foam
-  put(6, (u, v) => grey(124 + (N(u * 150, v * 150, 150, 150) - .5) * 46 + (N(u * 60, v * 60, 60, 60) - .5) * 18));
+  await put(6, (u, v) => grey(124 + (N(u * 150, v * 150, 150, 150) - .5) * 46 + (N(u * 60, v * 60, 60, 60) - .5) * 18));
   // 7 floor planks along Y, 12 across
-  put(7, (u, v) => {
+  await put(7, (u, v) => {
     const n = 12, c = Math.floor(u * n), off = lat[c * 37 + 11], w = (v * 1.4 + off) * 1, row = Math.floor(((v + off) % 1) * 2), id = c * 17 + row * 5, fu = u * n - c, fv = (((v + off) % 1) * 2) % 1;
     const edge = Math.min(fu, 1 - fu) < .022 || Math.min(fv, 1 - fv) < .0028 ? .55 : 1, q = grain(v, u * .8, lat[id] * 40) + (lat[id * 3 + 7] - .5) * 40, h = (lat[id * 7 + 3] - .5) * 8;
     return [clamp((q + h) * edge, 0, 255), clamp(q * edge, 0, 255), clamp((q - h) * edge, 0, 255)];
   });
-  const t = new THREE.DataArrayTexture(out, S, S, L); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = maxAniso; t.needsUpdate = true;
-  return t;
+  return out;
 }
-U.tDet.value = makeDetail(E.phone ? 512 : 1024);
+const onSecondThread = (S, L) => new Promise((ok, no) => {
+  const url = URL.createObjectURL(new Blob([`(${makeDetail})(${S},${L}).then(o=>postMessage(o,[o.buffer]),()=>postMessage(0))`], { type: 'text/javascript' })), w = new Worker(url), end = (f, x) => { clearTimeout(late); w.terminate(); URL.revokeObjectURL(url); f(x); }, late = setTimeout(() => end(no), 9000);
+  w.onmessage = e => e.data ? end(ok, e.data) : end(no); w.onerror = e => { e.preventDefault(); end(no); };
+});
+E.detailed = (async (S, L) => {
+  const out = await onSecondThread(S, L).catch(() => makeDetail(S, L, rest)); /* no second thread here: in small pieces instead */
+  const t = new THREE.DataArrayTexture(out, S, S, L); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = maxAniso; t.needsUpdate = true; U.tDet.value = t; /* E.render fades it in */
+})(E.phone ? 512 : 1024, 8);
 
 /* ---------- baked surface material ---------- */
 const BAKED_VS = `
@@ -97,7 +112,7 @@ const float ST[8]=float[8](0.,1.,.9,.8,.8,.7,1.,1.);
 void main(){
   vec3 b=texture(tBake,vUv).rgb; vec3 N=normalize(vN),V=normalize(cameraPosition-vW); float d=1.;
   if(vDet>0&&uDetail>0.){ vec3 a=abs(N),w=pow(a,vec3(10.)),q=vLocal*SC[vDet],dx=dFdx(q),dy=dFdy(q),t=vec3(0.); w/=w.x+w.y+w.z; float l=float(vDet),s=0.; // project from three sides and blend, so round things have no seam
-    if(w.y>.03){ t+=w.y*textureGrad(tDet,vec3(q.xz,l),dx.xz,dy.xz).rgb; s+=w.y; } if(w.x>.03){ t+=w.x*textureGrad(tDet,vec3(q.zy,l),dx.zy,dy.zy).rgb; s+=w.x; } if(w.z>.03){ t+=w.z*textureGrad(tDet,vec3(q.xy,l),dx.xy,dy.xy).rgb; s+=w.z; } t*=2./s; t*=t; b*=mix(vec3(1.),t,ST[vDet]*uDetail); d=t.g; }
+    if(w.y>.03){ t+=w.y*textureGrad(tDet,vec3(q.xz,l),dx.xz,dy.xz).rgb; s+=w.y; } if(w.x>.03){ t+=w.x*textureGrad(tDet,vec3(q.zy,l),dx.zy,dy.zy).rgb; s+=w.x; } if(w.z>.03){ t+=w.z*textureGrad(tDet,vec3(q.xy,l),dx.xy,dy.xy).rgb; s+=w.z; } t*=2./s; t*=t; b*=mix(vec3(1.),t,ST[vDet]*uDetail); d=mix(1.,t.g,uDetail); }
   float nv=clamp(dot(N,V),0.,1.), gl=vGM.x, me=vGM.y;
   vec3 R=reflect(-V,N); // reflections, corrected for the size of the room
   vec3 rs=uToStage*R, ps=uToStage*vW; vec3 t1=(uBoxHi-ps)/rs,t2=(uBoxLo-ps)/rs,tm=max(t1,t2); float k=min(min(tm.x,tm.y),tm.z); vec3 rd=(k>0.&&k<200.)?ps+rs*k-uEnvPos:rs;
@@ -114,21 +129,12 @@ const shader = E.shader = (vs, fs, uniforms, extra = {}) => new THREE.ShaderMate
 const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true;
 const blackCube = new THREE.WebGLCubeRenderTarget(4);
 
-/* ---------- loading ---------- */
-const bytes = s => { const b = atob(s), n = b.length, a = new Uint8Array(n); for (let i = 0; i < n; i++) a[i] = b.charCodeAt(i); return a; };
-TOWER.pack = (name, meta, geo, img) => { TOWER.packs[name] = { meta, geo, img }; };
-const addScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = () => { s.remove(); ok(); }; s.onerror = () => no(new Error('Could not load ' + src)); document.head.append(s); });
-const picture = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
-
+/* ---------- loading (start.js downloads and unpacks) ---------- */
 /** Load one baked scene and build it. Returns a stage: {root, nodes, emit, anchors, points, paths, mat} */
 E.load = async function (name) {
   if (TOWER.stages[name]) return TOWER.stages[name];
-  if (!TOWER.packs[name]) await addScript(`scenes/${name}.js`);
-  const { meta, geo, img } = TOWER.packs[name]; const buf = bytes(geo).buffer, pic = await picture(img);
-  if (pic.decode) await pic.decode().catch(() => 0);
-  delete TOWER.packs[name];
-  let img2 = pic; if (E.phone && pic.width > 2048) { img2 = document.createElement('canvas'); img2.width = img2.height = pic.width >> 1; img2.getContext('2d').drawImage(pic, 0, 0, img2.width, img2.height); }
-  const tex = new THREE.Texture(img2); tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = true; tex.anisotropy = maxAniso; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.needsUpdate = true;
+  const { meta, buf, pic, turned } = await TOWER.take(name); await rest();
+  const tex = new THREE.Texture(pic); tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = !turned; tex.anisotropy = maxAniso; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.needsUpdate = true;
   const box = meta.box || [[-5, 0, -5], [5, 4, 5]];
   const st = { name, root: new THREE.Group(), nodes: {}, emit: {}, anchors: {}, points: meta.points || {}, paths: meta.paths || {}, tex, box,
     env: { value: blackCube.texture }, gain: { value: 1 }, tint: { value: new THREE.Color(1, 1, 1) }, envPos: { value: new THREE.Vector3((box[0][0] + box[1][0]) / 2, Math.min(1.5, (box[0][1] + box[1][1]) / 2), (box[0][2] + box[1][2]) / 2) }, toStage: { value: new THREE.Matrix3() }, mirrors: [] };
@@ -157,6 +163,19 @@ E.load = async function (name) {
   for (const k in meta.anchors) { const a = meta.anchors[k], o = new THREE.Object3D(); new THREE.Matrix4().fromArray(a.m).decompose(o.position, o.quaternion, o.scale); o.size = a.size; o.name = k; st.root.add(o); st.anchors[k] = o; }
   TOWER.stages[name] = st; return st;
 };
+
+/** Hand a room's picture to the graphics card in slices, so whatever is showing keeps moving. */
+E.send = st => st.sent || (st.sent = (async () => {
+  const tex = st.tex, pic = tex.image; if (!window.ImageBitmap || !(pic instanceof ImageBitmap)) { renderer.initTexture(tex); return; }
+  tex.source.dataReady = false; renderer.initTexture(tex); /* makes the room for it, still empty */
+  const gl = renderer.getContext(), on = renderer.properties.get(tex).__webglTexture, N = 512, as = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+  for (let y = 0; y < pic.height; y += N) {
+    const part = await createImageBitmap(pic, 0, y, pic.width, Math.min(N, pic.height - y), as); renderer.state.bindTexture(gl.TEXTURE_2D, on);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, gl.RGBA, gl.UNSIGNED_BYTE, part); part.close(); await rest();
+  }
+  renderer.state.bindTexture(gl.TEXTURE_2D, on); gl.generateMipmap(gl.TEXTURE_2D); pic.close();
+})());
 
 /** Photograph the room once from its middle; that picture is what shiny things reflect. */
 E.captureEnv = function (st, size = E.phone ? 64 : 128, at) {
@@ -224,6 +243,11 @@ void main(){ vec2 c=vUv-.5; float r2=dot(c,c); vec3 s;
   else q=ramp(pow(L,.62)*1.02);
   s=mix(s,q,uVisK*step(vUv.x,uVisK*1.3)); }
  s=mix(12.92*s,1.055*pow(max(s,0.),vec3(1./2.4))-.055,step(.0031308,s)); float n=h(gl_FragCoord.xy+fract(uTime)*311.)-.5; s+=n*uGrain*(1.-l*.6)+n/255.; o=vec4(s*uFade,1.); }`, Object.assign({ t: { value: null }, g: { value: null }, uRes: U.uRes, uTime: U.uTime }, F));
+/** Get everything these things are drawn with ready, all at once and in the background, so the first picture of them does not freeze the page. */
+E.warm = (...things) => Promise.race([Promise.all(things.map(t => renderer.compileAsync(t, camera, scene))), new Promise(r => setTimeout(r, 6000))]).catch(() => 0);
+E.passes = new THREE.Group(); for (const m of [down, up, final]) E.passes.add(new THREE.Mesh(quad.geometry, m));
+/* every room is drawn with these two, so they can be made ready before the first room is here */
+E.walls = new THREE.Group(); E.walls.add(new THREE.Mesh(quad.geometry, shader(BAKED_VS, BAKED_FS, {})), new THREE.Mesh(quad.geometry, shader(EMIT_VS, EMIT_FS, {}, { side: THREE.DoubleSide })));
 let main, mips = [];
 E.resize = function () {
   const w = innerWidth, h = innerHeight, pr = E.ratio; renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
@@ -235,6 +259,7 @@ E.resize = function () {
 };
 E.ratio = Math.min(devicePixelRatio || 1, E.phone ? 1.6 : 1.75);
 E.render = function () {
+  if (U.tDet.value && U.uDetail.value < 1) U.uDetail.value = Math.min(1, U.uDetail.value + .03);
   drawMirrors();
   renderer.setRenderTarget(main); renderer.render(scene, camera);
   let src = main.texture, sw = main.width, sh = main.height;

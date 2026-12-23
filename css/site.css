@@ -9,6 +9,8 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 a{color:var(--rust);text-underline-offset:3px}
 :focus-visible{outline:3px solid var(--ink);outline-offset:3px;box-shadow:0 0 0 3px var(--paper)}
 [tabindex="-1"]:focus-visible{outline:0;box-shadow:none}
+#still img{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+@media (max-aspect-ratio:9/10){#still{visibility:hidden}#still.on{visibility:visible}}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;opacity:0;transition:opacity 1.2s}
 #view.on{opacity:1}#view:active{cursor:grabbing}
 #veil{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .9s;background:linear-gradient(90deg,rgba(52,28,62,.56),rgba(52,28,62,.18) 42%,transparent 60%)}

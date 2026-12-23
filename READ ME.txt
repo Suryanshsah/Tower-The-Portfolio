@@ -28,10 +28,12 @@ Add your projects, videos and photos
 
 Put it online
   Upload this whole folder to a GitHub repo and import it on Vercel. There is nothing to build.
+  If your web address ever changes, put the new one in index.html, in the line with og:image. Shared links get their picture from there.
 
 What is in here
   content.js   your words, links, projects, videos and photos
   index.html   the page
   css, js      how it looks and works
+  img          the opening picture, and the picture people see when you share your link
   scenes       the 3D rooms
   vendor       three.js, the 3D library (MIT licence)

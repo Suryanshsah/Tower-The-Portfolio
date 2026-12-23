@@ -2,7 +2,7 @@
 'use strict';
 {
 const $ = s => document.querySelector(s), C = window.CONTENT, body = document.body;
-if (!TOWER.engine.ok || !TOWER.journey || !TOWER.journey.update || !TOWER.live || !TOWER.live.update || !TOWER.ui) { /* no 3D on this device */
+if (!TOWER.engine || !TOWER.engine.ok || !TOWER.journey || !TOWER.journey.update || !TOWER.live || !TOWER.live.update || !TOWER.ui) { /* no 3D on this device */
   const m = $('#plain'); $('#cover').hidden = false; $('#enter').hidden = true; $('#lede').textContent = `${C.role}. ${C.intro}`; if (TOWER.ui) TOWER.ui.plain('Your browser could not start the 3D view, so here is everything as a page.'); else $('#toPlain').outerHTML = `<a class="btn main" href="${C.contact.linkedin}">Find me on LinkedIn</a>`;
 } else {
 const E = TOWER.engine, W = TOWER.world, J = TOWER.journey, L = TOWER.live, S = TOWER.sound, UI = TOWER.ui, F = TOWER.floors, V3 = THREE.Vector3;
@@ -79,10 +79,11 @@ let last = performance.now(), lit = 0; const U = TOWER.uniforms;
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (!$('#plain').hidden || document.hidden) return; const dt = Math.min(.05, raw); U.uTime.value += dt;
   if (lit < 1) { lit = E.calm ? 1 : Math.min(1, lit + dt / 3.4); W.uniforms.uLit.value = lit; }
-  J.update(dt); L.update(dt, U.uTime.value); W.update(E.camera); movePins(); if (J.place === 'dock') fit(); E.render(); S.tick(); E.watch(raw); TOWER.frames = (TOWER.frames || 0) + 1;
+  J.update(dt); L.update(dt, U.uTime.value); W.update(E.camera); movePins(); if (J.place === 'dock') fit(); E.render(); S.tick(); if (ready) E.watch(raw); TOWER.frames = (TOWER.frames || 0) + 1;
 }
-requestAnimationFrame(t => { last = t; frame(t); $('#view').classList.add('on'); });
+/* first the outside, as soon as it can be drawn; then the rooms, while you are already looking at it */
+const outside = E.warm(W.root, E.passes).then(() => new Promise(r => requestAnimationFrame(t => { last = t; frame(t); $('#view').classList.add('on'); setTimeout(() => { const s = $('#still'); if (s) s.remove(); }, 1600); r(); }))); E.warm(E.walls);
 E.renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); UI.plain('The 3D view stopped. Reload the page to try it again.'); });
-document.fonts && Promise.all([document.fonts.load('800 40px "Big Shoulders Display"'), document.fonts.load('700 40px "Big Shoulders Display"'), document.fonts.load('600 20px Mukta'), document.fonts.load('400 20px Mukta')]).catch(() => 0).then(() => J.boot(k => { fill.style.transform = `scaleX(${k})`; })).then(() => { ready = true; enter.classList.remove('loading'); txt.textContent = 'Enter the building'; if (wants) J.enter(); }).catch(e => { console.error(e); UI.plain('Part of the tower did not load, so here is everything as a page.'); });
+document.fonts && Promise.all([document.fonts.load('800 40px "Big Shoulders Display"'), document.fonts.load('700 40px "Big Shoulders Display"'), document.fonts.load('600 20px Mukta'), document.fonts.load('400 20px Mukta')]).catch(() => 0).then(() => J.boot(k => { fill.style.transform = `scaleX(${k})`; }, outside)).then(() => { ready = true; enter.classList.remove('loading'); txt.textContent = 'Enter the building'; if (wants) J.enter(); }).catch(e => { console.error(e); UI.plain('Part of the tower did not load, so here is everything as a page.'); });
 }
 }

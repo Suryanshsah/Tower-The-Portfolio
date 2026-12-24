@@ -6,7 +6,7 @@ My portfolio, built as a 3D skyscraper you can walk into. Meet the receptionist,
 
 ## Open it
 
-Download the code and open `index.html` in a browser. There is nothing to install or build.
+Download the code and open `index.html` in a browser or just tap on the link given. There is nothing to install or build.
 
 ## Change what is in it
 
